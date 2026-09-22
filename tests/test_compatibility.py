@@ -16,10 +16,11 @@ BASELINE = read_json(ROOT / "tests/fixtures/baseline.json")
 
 @pytest.mark.parametrize("sid", SCENARIO_IDS)
 @pytest.mark.parametrize("aid", ALGORITHM_IDS)
-def test_model_parity(service, sid, aid):
+def test_model_parity(service, sid, aid, reference):
+    reference_path, baseline = reference
     scenario, model = SCENARIO_IDS[sid], ALGORITHM_IDS[aid]
     expected = next(
-        r for r in BASELINE["records"] if r["scenario"] == scenario and r["model"] == model
+        r for r in baseline["records"] if r["scenario"] == scenario and r["model"] == model
     )
     actual = next(r for r in service.metrics if r["scenario"] == sid and r["algorithm"] == aid)
     np.testing.assert_allclose(
@@ -29,7 +30,7 @@ def test_model_parity(service, sid, aid):
         atol=1e-6,
     )
     sample = service.sample(sid, 42)["inputs"]
-    assert sample == {k.removesuffix("_noisy"): v for k, v in BASELINE["samples"][scenario].items()}
+    assert sample == {k.removesuffix("_noisy"): v for k, v in baseline["samples"][scenario].items()}
     result = service.predict(sid, aid, sample)
     np.testing.assert_allclose(
         result["heat_load_kw"], expected["sample_prediction"], rtol=1e-8, atol=1e-6
@@ -48,7 +49,7 @@ def test_model_parity(service, sid, aid):
         atol=1e-6,
     )
     evaluation = service.evaluation(sid, aid)
-    with np.load(ROOT / "tests/fixtures/baseline.npz") as arrays:
+    with np.load(reference_path / "baseline.npz") as arrays:
         key = f"{scenario}--{model}"
         np.testing.assert_allclose(
             evaluation["actual"], arrays[key + "--actual"], rtol=1e-8, atol=1e-6
@@ -61,7 +62,13 @@ def test_model_parity(service, sid, aid):
     )
 
 
-def test_data_and_splits(service):
+def test_data_and_splits(service, reference):
+    reference_path, baseline = reference
+    assert baseline["splits"] == BASELINE["splits"]
+    with np.load(reference_path / "baseline.npz") as arrays:
+        np.testing.assert_allclose(
+            service.data.to_numpy(), arrays["processed"], rtol=1e-8, atol=1e-6
+        )
     assert versions() == BASELINE["dependencies"]
     assert (
         sha256(ROOT / "data/raw/heat_exchanger_dataset_with_missing.csv")
@@ -82,6 +89,32 @@ def test_data_and_splits(service):
             "test": test.tolist(),
             "filtered": len(frame),
         }
+
+
+@pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="Frozen fixture was captured on Windows; same-runner parity is tested on every platform",
+)
+def test_frozen_windows_reference_is_unchanged(reference):
+    reference_path, baseline = reference
+    assert baseline["dependencies"] == BASELINE["dependencies"]
+    for actual, expected in zip(baseline["records"], BASELINE["records"], strict=True):
+        assert (actual["scenario"], actual["model"]) == (expected["scenario"], expected["model"])
+        for key in ("sample_prediction", "manual_prediction"):
+            np.testing.assert_allclose(actual[key], expected[key], rtol=1e-8, atol=1e-6)
+        np.testing.assert_allclose(
+            list(actual["metrics"].values()),
+            list(expected["metrics"].values()),
+            rtol=1e-8,
+            atol=1e-6,
+        )
+    with (
+        np.load(reference_path / "baseline.npz") as current,
+        np.load(ROOT / "tests/fixtures/baseline.npz") as frozen,
+    ):
+        assert current.files == frozen.files
+        for key in frozen.files:
+            np.testing.assert_allclose(current[key], frozen[key], rtol=1e-8, atol=1e-6)
 
 
 @pytest.mark.parametrize(

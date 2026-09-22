@@ -67,3 +67,10 @@ test-only. The new baseline records exact dependencies, dataset checksum, split
 indices, all model metrics, deterministic samples, and held-out prediction arrays.
 Model bundles record source commit and whether the checkout was dirty. Only release
 CI from a clean commit should produce published bundles.
+
+The frozen fixtures were captured on Windows. Linux BLAS/compiler differences can
+change imputation rounding and tied tree splits even with identical package versions.
+The suite therefore independently trains the hash-verified original in a temporary
+directory on every runner and compares the refactor with that same-platform reference
+at the unchanged strict tolerances. Windows additionally checks its frozen snapshot.
+No frozen outputs are overwritten by tests, and no cross-platform bitwise claim is made.
