@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: heat-exchanger-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health/ready
+    autoDeploy: false
+    envVars:
+      - key: API_KEY
+        generateValue: true
+      - key: ARTIFACT_URL
+        sync: false
+      - key: ARTIFACT_SHA256
+        sync: false
+      - key: ARTIFACT_DIR
+        value: /app/artifacts/deployed

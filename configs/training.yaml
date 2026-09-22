@@ -1,0 +1,4 @@
+dataset: data/raw/heat_exchanger_dataset_with_missing.csv
+output: artifacts/legacy-v1
+version: legacy-v1
+methodology: legacy-compatibility
